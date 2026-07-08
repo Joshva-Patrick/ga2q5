@@ -10,7 +10,7 @@ app = FastAPI()
 app.add_middleware(
     CORSMiddleware,
     allow_origins=["*"],
-    allow_credentials=True,
+    allow_credentials=False,
     allow_methods=["*"],
     allow_headers=["*"],
 )
@@ -27,31 +27,31 @@ class AnalyticsRequest(BaseModel):
 
 
 @app.post("/analytics")
-def analytics(
+async def analytics(
     req: AnalyticsRequest,
-    x_api_key: str = Header(None)
+    x_api_key: str | None = Header(default=None, alias="X-API-Key"),
 ):
+    # Authentication
     if x_api_key != API_KEY:
         raise HTTPException(status_code=401, detail="Unauthorized")
 
     total_events = len(req.events)
 
-    unique_users = len(set(e.user for e in req.events))
+    unique_users = len({event.user for event in req.events})
 
-    revenue = sum(e.amount for e in req.events if e.amount > 0)
+    revenue = sum(event.amount for event in req.events if event.amount > 0)
 
-    totals = {}
+    user_totals = {}
+    for event in req.events:
+        if event.amount > 0:
+            user_totals[event.user] = user_totals.get(event.user, 0) + event.amount
 
-    for e in req.events:
-        if e.amount > 0:
-            totals[e.user] = totals.get(e.user, 0) + e.amount
-
-    top_user = max(totals, key=totals.get) if totals else ""
+    top_user = max(user_totals, key=user_totals.get) if user_totals else ""
 
     return {
         "email": EMAIL,
         "total_events": total_events,
         "unique_users": unique_users,
         "revenue": revenue,
-        "top_user": top_user
+        "top_user": top_user,
     }
